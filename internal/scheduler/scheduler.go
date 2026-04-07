@@ -141,6 +141,26 @@ var activeHoursPattern = regexp.MustCompile(`^(\d{2}):(\d{2})-(\d{2}):(\d{2})$`)
 
 // isActiveAt reports whether the reminder should fire at the given time.
 func isActiveAt(r config.Reminder, at time.Time) bool {
+	// Check day-of-week filter
+	if r.Days != "" {
+		days, err := config.ParseDays(r.Days)
+		if err != nil {
+			// fail-open: invalid days format, treat as every day
+		} else {
+			weekday := at.Weekday()
+			found := false
+			for _, d := range days {
+				if d == weekday {
+					found = true
+					break
+				}
+			}
+			if !found {
+				return false
+			}
+		}
+	}
+
 	if r.ActiveHours == "" {
 		return true
 	}

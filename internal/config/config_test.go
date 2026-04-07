@@ -189,6 +189,161 @@ func TestActiveHoursEmptyIsValid(t *testing.T) {
 	}
 }
 
+// --- Days validation tests ---
+
+func TestValidateDays(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		wantErr bool
+	}{
+		// 正常系
+		{"normal comma separated", "mon,wed,fri", false},
+		{"empty string", "", false},
+		{"all days", "sun,mon,tue,wed,thu,fri,sat", false},
+		{"single day", "mon", false},
+		// 異常系
+		{"invalid day", "xyz", true},
+		{"mixed valid invalid", "abc,mon", true},
+		// 境界系
+		{"duplicate days", "mon,mon", false},
+		{"uppercase", "Mon,WED", false},
+		{"leading trailing commas", ",mon,,wed,", false},
+		{"commas only", ",,,", false},
+		// 追加
+		{"spaces around", " mon , wed ", false},
+		{"all uppercase", "MON,TUE", false},
+		{"mixed case", "MoN,wEd", false},
+		{"single invalid in middle", "mon,xyz,fri", true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			err := config.ValidateDays(tt.input)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("ValidateDays(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
+			}
+		})
+	}
+}
+
+func TestParseDays(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    []time.Weekday
+		wantErr bool
+	}{
+		{"normal", "mon,wed,fri", []time.Weekday{time.Monday, time.Wednesday, time.Friday}, false},
+		{"empty string", "", nil, false},
+		{"single", "sun", []time.Weekday{time.Sunday}, false},
+		{"uppercase", "MON,TUE", []time.Weekday{time.Monday, time.Tuesday}, false},
+		{"duplicate removed", "mon,mon", []time.Weekday{time.Monday}, false},
+		{"commas only", ",,,", nil, false},
+		{"invalid", "xyz", nil, true},
+		{"leading trailing commas", ",mon,,wed,", []time.Weekday{time.Monday, time.Wednesday}, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := config.ParseDays(tt.input)
+			if (err != nil) != tt.wantErr {
+				t.Errorf("ParseDays(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
+				return
+			}
+			if !tt.wantErr {
+				if len(got) != len(tt.want) {
+					t.Errorf("ParseDays(%q) = %v (len %d), want %v (len %d)", tt.input, got, len(got), tt.want, len(tt.want))
+					return
+				}
+				for i, w := range tt.want {
+					if got[i] != w {
+						t.Errorf("ParseDays(%q)[%d] = %v, want %v", tt.input, i, got[i], w)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestFormatDays(t *testing.T) {
+	tests := []struct {
+		name  string
+		input []time.Weekday
+		want  string
+	}{
+		{"multiple days", []time.Weekday{time.Monday, time.Wednesday, time.Friday}, "mon,wed,fri"},
+		{"empty", nil, ""},
+		{"single", []time.Weekday{time.Sunday}, "sun"},
+		{"all days", []time.Weekday{time.Sunday, time.Monday, time.Tuesday, time.Wednesday, time.Thursday, time.Friday, time.Saturday}, "sun,mon,tue,wed,thu,fri,sat"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := config.FormatDays(tt.input)
+			if got != tt.want {
+				t.Errorf("FormatDays(%v) = %q, want %q", tt.input, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestSaveAndLoadWithDays(t *testing.T) {
+	withTempHome(t, func(_ string) {
+		original := &config.Config{
+			Reminders: []config.Reminder{
+				{
+					ID:       "r1",
+					Message:  "test",
+					Interval: time.Hour,
+					Days:     "mon,wed,fri",
+				},
+			},
+		}
+
+		if err := config.Save(original); err != nil {
+			t.Fatalf("Save() error: %v", err)
+		}
+
+		loaded, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+
+		if loaded.Reminders[0].Days != "mon,wed,fri" {
+			t.Errorf("Days = %q, want %q", loaded.Reminders[0].Days, "mon,wed,fri")
+		}
+	})
+}
+
+func TestLoadDefaultDaysEmpty(t *testing.T) {
+	withTempHome(t, func(_ string) {
+		// Save config without days field
+		original := &config.Config{
+			Reminders: []config.Reminder{
+				{
+					ID:       "r1",
+					Message:  "test",
+					Interval: time.Hour,
+				},
+			},
+		}
+
+		if err := config.Save(original); err != nil {
+			t.Fatalf("Save() error: %v", err)
+		}
+
+		loaded, err := config.Load()
+		if err != nil {
+			t.Fatalf("Load() error: %v", err)
+		}
+
+		if loaded.Reminders[0].Days != "" {
+			t.Errorf("Days = %q, want empty string", loaded.Reminders[0].Days)
+		}
+	})
+}
+
 // TestActiveHoursNormalCases は正常なフォーマットが有効であることを確認する
 func TestActiveHoursNormalCases(t *testing.T) {
 	tests := []struct {

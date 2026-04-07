@@ -16,8 +16,8 @@ func printReminders(w io.Writer, reminders []config.Reminder) {
 		return
 	}
 
-	fmt.Fprintf(w, "%-10s %-30s %-10s %-6s %s\n", "ID", "MESSAGE", "INTERVAL", "BLOCK", "ACTIVE HOURS")
-	fmt.Fprintf(w, "%s\n", "--------------------------------------------------------------------------")
+	fmt.Fprintf(w, "%-10s %-30s %-10s %-6s %-15s %s\n", "ID", "MESSAGE", "INTERVAL", "BLOCK", "DAYS", "ACTIVE HOURS")
+	fmt.Fprintf(w, "%s\n", "--------------------------------------------------------------------------------------------")
 	for _, r := range reminders {
 		block := "false"
 		if r.Block {
@@ -27,8 +27,12 @@ func printReminders(w io.Writer, reminders []config.Reminder) {
 		if activeHours == "" {
 			activeHours = "(always)"
 		}
-		fmt.Fprintf(w, "%-10s %-30s %-10s %-6s %s\n",
-			r.ID, r.Message, r.Interval.String(), block, activeHours)
+		days := r.Days
+		if days == "" {
+			days = "-"
+		}
+		fmt.Fprintf(w, "%-10s %-30s %-10s %-6s %-15s %s\n",
+			r.ID, r.Message, r.Interval.String(), block, days, activeHours)
 	}
 }
 

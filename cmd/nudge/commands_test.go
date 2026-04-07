@@ -35,6 +35,9 @@ func TestAddCommandFlagsDefaults(t *testing.T) {
 	if opts.activeHours != "" {
 		t.Errorf("activeHours default: got %q, want empty", opts.activeHours)
 	}
+	if opts.days != "" {
+		t.Errorf("days default: got %q, want empty", opts.days)
+	}
 }
 
 func TestAddCommandFlagsExplicit(t *testing.T) {
@@ -60,6 +63,70 @@ func TestAddCommandFlagsExplicit(t *testing.T) {
 	}
 	if opts.activeHours != "09:00-18:00" {
 		t.Errorf("activeHours: got %q, want %q", opts.activeHours, "09:00-18:00")
+	}
+}
+
+func TestAddCommandFlagsExplicitDays(t *testing.T) {
+	opts := addOptions{}
+	cmd := newAddCmd(func(o addOptions) error {
+		opts = o
+		return nil
+	})
+
+	cmd.SetArgs([]string{"-m", "ストレッチ", "-d=mon,wed,fri"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if opts.days != "mon,wed,fri" {
+		t.Errorf("days: got %q, want %q", opts.days, "mon,wed,fri")
+	}
+}
+
+func TestAddCommandDaysFlagInvalid(t *testing.T) {
+	// ValidateDays should reject invalid day names.
+	err := config.ValidateDays("xyz")
+	if err == nil {
+		t.Error("expected error for invalid days 'xyz', got nil")
+	}
+}
+
+func TestListCommandDaysColumn(t *testing.T) {
+	reminders := []config.Reminder{
+		{
+			ID:          "abc12345",
+			Message:     "水飲め",
+			Interval:    30 * time.Minute,
+			Block:       false,
+			ActiveHours: "",
+			Days:        "mon,wed,fri",
+		},
+		{
+			ID:          "def67890",
+			Message:     "ストレッチ",
+			Interval:    1 * time.Hour,
+			Block:       true,
+			ActiveHours: "09:00-18:00",
+			Days:        "",
+		},
+	}
+
+	var buf bytes.Buffer
+	printReminders(&buf, reminders)
+
+	output := buf.String()
+
+	// Check DAYS header exists
+	if !strings.Contains(output, "DAYS") {
+		t.Errorf("output does not contain DAYS header:\n%s", output)
+	}
+	// Check days value is displayed
+	if !strings.Contains(output, "mon,wed,fri") {
+		t.Errorf("output does not contain days %q:\n%s", "mon,wed,fri", output)
+	}
+	// Check empty days shows "-"
+	if !strings.Contains(output, "-") {
+		t.Errorf("output does not contain '-' for unset days:\n%s", output)
 	}
 }
 

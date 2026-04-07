@@ -14,6 +14,7 @@ type addOptions struct {
 	interval    string
 	block       bool
 	activeHours string
+	days        string
 }
 
 // newAddCmd creates the `nudge add` cobra command.
@@ -36,6 +37,8 @@ func newAddCmd(run func(addOptions) error) *cobra.Command {
 	cmd.Flags().StringVarP(&opts.interval, "interval", "i", "1h", "reminder interval (e.g. 30m, 1h)")
 	cmd.Flags().BoolVarP(&opts.block, "block", "b", false, "block mode: wait for user acknowledgement")
 	cmd.Flags().StringVarP(&opts.activeHours, "active-hours", "a", "", "active hours range (e.g. 09:00-18:00)")
+	cmd.Flags().StringVarP(&opts.days, "days", "d", "", "days of week (e.g. mon,wed,fri)")
+	cmd.Flags().Lookup("days").NoOptDefVal = "__tui__"
 
 	return cmd
 }
@@ -51,6 +54,16 @@ func defaultAddRun(opts addOptions) error {
 		return err
 	}
 
+	days := opts.days
+	if days == "__tui__" {
+		return fmt.Errorf("TUI not yet implemented")
+	}
+	if days != "" {
+		if err := config.ValidateDays(days); err != nil {
+			return err
+		}
+	}
+
 	cfg, err := config.Load()
 	if err != nil {
 		return err
@@ -62,6 +75,7 @@ func defaultAddRun(opts addOptions) error {
 		Interval:    d,
 		Block:       opts.block,
 		ActiveHours: opts.activeHours,
+		Days:        days,
 	}
 
 	cfg.Reminders = append(cfg.Reminders, r)

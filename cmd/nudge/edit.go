@@ -15,6 +15,8 @@ type editOptions struct {
 	interval    string
 	block       *bool
 	activeHours string
+	days        string
+	daysChanged bool
 }
 
 // newEditCmd creates the `nudge edit` cobra command.
@@ -35,6 +37,9 @@ func newEditCmd(
 			if cmd.Flags().Changed("block") {
 				opts.block = &blockVal
 			}
+			if cmd.Flags().Changed("days") {
+				opts.daysChanged = true
+			}
 			return run(args[0], opts, load, save)
 		},
 	}
@@ -43,6 +48,8 @@ func newEditCmd(
 	cmd.Flags().StringVarP(&opts.interval, "interval", "i", "", "reminder interval (e.g. 30m, 1h)")
 	cmd.Flags().BoolVarP(&blockVal, "block", "b", false, "block mode: wait for user acknowledgement")
 	cmd.Flags().StringVarP(&opts.activeHours, "active-hours", "a", "", "active hours range (e.g. 09:00-18:00)")
+	cmd.Flags().StringVarP(&opts.days, "days", "d", "", "days of week (e.g. mon,wed,fri)")
+	cmd.Flags().Lookup("days").NoOptDefVal = "__tui__"
 
 	return cmd
 }
@@ -83,6 +90,20 @@ func runEdit(id string, opts editOptions, cfg *config.Config, save func(*config.
 			return err
 		}
 		r.ActiveHours = opts.activeHours
+	}
+
+	if opts.daysChanged {
+		if opts.days == "__tui__" {
+			return fmt.Errorf("TUI not yet implemented")
+		}
+		if opts.days == "" {
+			r.Days = ""
+		} else {
+			if err := config.ValidateDays(opts.days); err != nil {
+				return err
+			}
+			r.Days = opts.days
+		}
 	}
 
 	return save(cfg)

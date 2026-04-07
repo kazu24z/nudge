@@ -282,6 +282,156 @@ func TestNextAlignedTime_1hInterval_Seconds(t *testing.T) {
 
 // --- active_hours outside range ---
 
+// --- Days filtering tests ---
+
+func TestIsActiveAt_MatchingDay(t *testing.T) {
+	// 2024-01-03 is a Wednesday
+	r := config.Reminder{Days: "mon,wed,fri"}
+	at := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local)
+	if !isActiveAt(r, at) {
+		t.Error("Wednesday should be active when days=mon,wed,fri")
+	}
+}
+
+func TestIsActiveAt_NonMatchingDay(t *testing.T) {
+	// 2024-01-03 is a Wednesday
+	r := config.Reminder{Days: "mon,fri"}
+	at := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local)
+	if isActiveAt(r, at) {
+		t.Error("Wednesday should NOT be active when days=mon,fri")
+	}
+}
+
+func TestIsActiveAt_EmptyDaysEveryDay(t *testing.T) {
+	r := config.Reminder{Days: ""}
+	at := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local) // Wednesday
+	if !isActiveAt(r, at) {
+		t.Error("empty days should be active every day")
+	}
+}
+
+func TestIsActiveAt_DaysAndActiveHoursAND(t *testing.T) {
+	// 2024-01-03 is a Wednesday, time is within active hours
+	r := config.Reminder{
+		Days:        "wed",
+		ActiveHours: "09:00-18:00",
+	}
+	at := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local)
+	if !isActiveAt(r, at) {
+		t.Error("Wednesday 12:00 should be active with days=wed and active_hours=09:00-18:00")
+	}
+}
+
+func TestIsActiveAt_DaysMatchButOutsideHours(t *testing.T) {
+	// 2024-01-03 is a Wednesday, time is outside active hours
+	r := config.Reminder{
+		Days:        "wed",
+		ActiveHours: "09:00-18:00",
+	}
+	at := time.Date(2024, 1, 3, 23, 0, 0, 0, time.Local)
+	if isActiveAt(r, at) {
+		t.Error("Wednesday 23:00 should NOT be active when active_hours=09:00-18:00")
+	}
+}
+
+func TestIsActiveAt_DayCrossover_FridayNight(t *testing.T) {
+	// Friday 23:00 - should be active if days=fri
+	r := config.Reminder{Days: "fri"}
+	at := time.Date(2024, 1, 5, 23, 0, 0, 0, time.Local) // Friday
+	if !isActiveAt(r, at) {
+		t.Error("Friday 23:00 should be active when days=fri")
+	}
+}
+
+func TestIsActiveAt_DayCrossover_SaturdayMorning(t *testing.T) {
+	// Saturday 01:00 - should NOT be active if days=fri
+	r := config.Reminder{Days: "fri"}
+	at := time.Date(2024, 1, 6, 1, 0, 0, 0, time.Local) // Saturday
+	if isActiveAt(r, at) {
+		t.Error("Saturday 01:00 should NOT be active when days=fri")
+	}
+}
+
+func TestIsActiveAt_DaysInvalidFormatFailOpen(t *testing.T) {
+	// Invalid days format should fail-open (treat as every day)
+	r := config.Reminder{Days: "xyz"}
+	at := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local)
+	if !isActiveAt(r, at) {
+		t.Error("invalid days format should fail-open (treat as every day)")
+	}
+}
+
+func TestScheduler_FiresOnMatchingDay(t *testing.T) {
+	// Wednesday 2024-01-03
+	fixedTime := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local)
+
+	cfg := &config.Config{
+		Reminders: []config.Reminder{
+			{
+				ID:       "r1",
+				Message:  "test",
+				Interval: 20 * time.Millisecond,
+				Days:     "wed",
+			},
+		},
+	}
+
+	var mu sync.Mutex
+	fired := false
+	s := newWithClock(cfg, func(r config.Reminder) {
+		mu.Lock()
+		fired = true
+		mu.Unlock()
+	}, func() time.Time {
+		return fixedTime
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+
+	s.Start(ctx)
+	<-ctx.Done()
+
+	mu.Lock()
+	defer mu.Unlock()
+	if !fired {
+		t.Error("scheduler should fire on matching day (Wednesday)")
+	}
+}
+
+func TestScheduler_DoesNotFireOnNonMatchingDay(t *testing.T) {
+	// Wednesday 2024-01-03 but days=mon,fri
+	fixedTime := time.Date(2024, 1, 3, 12, 0, 0, 0, time.Local)
+
+	cfg := &config.Config{
+		Reminders: []config.Reminder{
+			{
+				ID:       "r1",
+				Message:  "test",
+				Interval: 10 * time.Millisecond,
+				Days:     "mon,fri",
+			},
+		},
+	}
+
+	fired := false
+	s := newWithClock(cfg, func(r config.Reminder) {
+		fired = true
+	}, func() time.Time {
+		return fixedTime
+	})
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+
+	s.Start(ctx)
+	<-ctx.Done()
+
+	if fired {
+		t.Error("scheduler should not fire on non-matching day")
+	}
+}
+
 func TestScheduler_DoesNotFireOutsideActiveHours(t *testing.T) {
 	// Use a time-injectable scheduler via nowFunc
 	// active_hours is a range that doesn't include "now" (midnight)

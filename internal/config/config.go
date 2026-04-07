@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/BurntSushi/toml"
@@ -18,6 +19,7 @@ type Reminder struct {
 	Interval    time.Duration
 	Block       bool
 	ActiveHours string // "09:00-18:00" format; empty means always active
+	Days        string // "mon,wed,fri" format; empty means every day
 }
 
 // Config holds the application configuration.
@@ -34,6 +36,7 @@ type tomlReminder struct {
 	Interval    string `toml:"interval"`
 	Block       bool   `toml:"block"`
 	ActiveHours string `toml:"active_hours"`
+	Days        string `toml:"days,omitempty"`
 }
 
 // tomlConfig is the TOML-serializable form of Config.
@@ -87,6 +90,7 @@ func Load() (*Config, error) {
 			Interval:    d,
 			Block:       tr.Block,
 			ActiveHours: tr.ActiveHours,
+			Days:        tr.Days,
 		})
 	}
 
@@ -112,6 +116,7 @@ func Save(cfg *Config) error {
 			Interval:    r.Interval.String(),
 			Block:       r.Block,
 			ActiveHours: r.ActiveHours,
+			Days:        r.Days,
 		})
 	}
 
@@ -127,6 +132,79 @@ func Save(cfg *Config) error {
 	}
 
 	return nil
+}
+
+// dayMap maps abbreviated day names to time.Weekday values.
+var dayMap = map[string]time.Weekday{
+	"sun": time.Sunday, "mon": time.Monday, "tue": time.Tuesday,
+	"wed": time.Wednesday, "thu": time.Thursday, "fri": time.Friday, "sat": time.Saturday,
+}
+
+// reverseDayMap maps time.Weekday to abbreviated day names.
+var reverseDayMap = map[time.Weekday]string{
+	time.Sunday: "sun", time.Monday: "mon", time.Tuesday: "tue",
+	time.Wednesday: "wed", time.Thursday: "thu", time.Friday: "fri", time.Saturday: "sat",
+}
+
+// ValidateDays validates a comma-separated list of day abbreviations.
+// Empty string is valid (means every day). Invalid day names return an error.
+// Case-insensitive, duplicates and empty elements are ignored.
+func ValidateDays(days string) error {
+	if strings.TrimSpace(days) == "" || strings.Trim(days, ", ") == "" {
+		return nil
+	}
+
+	parts := strings.Split(days, ",")
+	for _, p := range parts {
+		p = strings.TrimSpace(strings.ToLower(p))
+		if p == "" {
+			continue
+		}
+		if _, ok := dayMap[p]; !ok {
+			return fmt.Errorf("config: invalid day %q in days %q", p, days)
+		}
+	}
+	return nil
+}
+
+// ParseDays parses a comma-separated string of day abbreviations into a slice of time.Weekday.
+// Empty string returns nil. Duplicates are removed. Case-insensitive.
+func ParseDays(s string) ([]time.Weekday, error) {
+	if strings.TrimSpace(s) == "" || strings.Trim(s, ", ") == "" {
+		return nil, nil
+	}
+
+	seen := make(map[time.Weekday]bool)
+	var result []time.Weekday
+
+	parts := strings.Split(s, ",")
+	for _, p := range parts {
+		p = strings.TrimSpace(strings.ToLower(p))
+		if p == "" {
+			continue
+		}
+		d, ok := dayMap[p]
+		if !ok {
+			return nil, fmt.Errorf("config: invalid day %q in days %q", p, s)
+		}
+		if !seen[d] {
+			seen[d] = true
+			result = append(result, d)
+		}
+	}
+	return result, nil
+}
+
+// FormatDays converts a slice of time.Weekday into a comma-separated string.
+func FormatDays(days []time.Weekday) string {
+	if len(days) == 0 {
+		return ""
+	}
+	parts := make([]string, len(days))
+	for i, d := range days {
+		parts[i] = reverseDayMap[d]
+	}
+	return strings.Join(parts, ",")
 }
 
 // activeHoursPattern matches "HH:MM-HH:MM" format.

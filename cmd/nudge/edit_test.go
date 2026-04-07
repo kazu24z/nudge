@@ -23,6 +23,7 @@ func makeEditTestConfig() *config.Config {
 				Interval:    30 * time.Minute,
 				Block:       true,
 				ActiveHours: "09:00-18:00",
+				Days:        "mon,wed,fri",
 			},
 			{
 				ID:          "def456",
@@ -30,6 +31,7 @@ func makeEditTestConfig() *config.Config {
 				Interval:    1 * time.Hour,
 				Block:       false,
 				ActiveHours: "",
+				Days:        "",
 			},
 		},
 	}
@@ -196,5 +198,149 @@ func TestEditCommandNotFound(t *testing.T) {
 	cmd.SetArgs([]string{"nonexistent", "-m", "test"})
 	if err := cmd.Execute(); err == nil {
 		t.Error("expected error for non-existent ID, got nil")
+	}
+}
+
+// TestEditCommandDaysUpdate verifies that specifying -d updates the days field.
+func TestEditCommandDaysUpdate(t *testing.T) {
+	cfg := makeEditTestConfig()
+
+	var savedCfg *config.Config
+	cmd := newEditCmd(func(id string, opts editOptions, load func() (*config.Config, error), save func(*config.Config) error) error {
+		c, err := load()
+		if err != nil {
+			return err
+		}
+		return runEdit(id, opts, c, save)
+	}, func() (*config.Config, error) {
+		return cfg, nil
+	}, func(c *config.Config) error {
+		savedCfg = c
+		return nil
+	})
+
+	cmd.SetArgs([]string{"abc123", "-d=mon,fri"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var updated *config.Reminder
+	for i := range savedCfg.Reminders {
+		if savedCfg.Reminders[i].ID == "abc123" {
+			updated = &savedCfg.Reminders[i]
+			break
+		}
+	}
+	if updated == nil {
+		t.Fatal("reminder abc123 not found after edit")
+	}
+
+	if updated.Days != "mon,fri" {
+		t.Errorf("days: got %q, want %q", updated.Days, "mon,fri")
+	}
+	// Other fields should remain unchanged
+	if updated.Message != "水飲め" {
+		t.Errorf("message should not change: got %q, want %q", updated.Message, "水飲め")
+	}
+}
+
+// TestEditCommandDaysReset verifies that --days= (empty) resets days to every day.
+func TestEditCommandDaysReset(t *testing.T) {
+	cfg := makeEditTestConfig()
+
+	var savedCfg *config.Config
+	cmd := newEditCmd(func(id string, opts editOptions, load func() (*config.Config, error), save func(*config.Config) error) error {
+		c, err := load()
+		if err != nil {
+			return err
+		}
+		return runEdit(id, opts, c, save)
+	}, func() (*config.Config, error) {
+		return cfg, nil
+	}, func(c *config.Config) error {
+		savedCfg = c
+		return nil
+	})
+
+	cmd.SetArgs([]string{"abc123", "--days="})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var updated *config.Reminder
+	for i := range savedCfg.Reminders {
+		if savedCfg.Reminders[i].ID == "abc123" {
+			updated = &savedCfg.Reminders[i]
+			break
+		}
+	}
+	if updated == nil {
+		t.Fatal("reminder abc123 not found after edit")
+	}
+
+	if updated.Days != "" {
+		t.Errorf("days: got %q, want empty (every day)", updated.Days)
+	}
+}
+
+// TestEditCommandDaysUnchanged verifies that not specifying -d leaves days unchanged.
+func TestEditCommandDaysUnchanged(t *testing.T) {
+	cfg := makeEditTestConfig()
+
+	var savedCfg *config.Config
+	cmd := newEditCmd(func(id string, opts editOptions, load func() (*config.Config, error), save func(*config.Config) error) error {
+		c, err := load()
+		if err != nil {
+			return err
+		}
+		return runEdit(id, opts, c, save)
+	}, func() (*config.Config, error) {
+		return cfg, nil
+	}, func(c *config.Config) error {
+		savedCfg = c
+		return nil
+	})
+
+	// Only change message, days should stay as "mon,wed,fri"
+	cmd.SetArgs([]string{"abc123", "-m", "changed"})
+	if err := cmd.Execute(); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var updated *config.Reminder
+	for i := range savedCfg.Reminders {
+		if savedCfg.Reminders[i].ID == "abc123" {
+			updated = &savedCfg.Reminders[i]
+			break
+		}
+	}
+	if updated == nil {
+		t.Fatal("reminder abc123 not found after edit")
+	}
+
+	if updated.Days != "mon,wed,fri" {
+		t.Errorf("days should not change: got %q, want %q", updated.Days, "mon,wed,fri")
+	}
+}
+
+// TestEditCommandDaysInvalid verifies that invalid days produce an error.
+func TestEditCommandDaysInvalid(t *testing.T) {
+	cfg := makeEditTestConfig()
+
+	cmd := newEditCmd(func(id string, opts editOptions, load func() (*config.Config, error), save func(*config.Config) error) error {
+		c, err := load()
+		if err != nil {
+			return err
+		}
+		return runEdit(id, opts, c, save)
+	}, func() (*config.Config, error) {
+		return cfg, nil
+	}, func(c *config.Config) error {
+		return nil
+	})
+
+	cmd.SetArgs([]string{"abc123", "-d=monday"})
+	if err := cmd.Execute(); err == nil {
+		t.Error("expected error for invalid days 'monday', got nil")
 	}
 }
