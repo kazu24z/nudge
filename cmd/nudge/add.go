@@ -56,7 +56,11 @@ func defaultAddRun(opts addOptions) error {
 
 	days := opts.days
 	if days == "__tui__" {
-		return fmt.Errorf("TUI not yet implemented")
+		picked, err := pickDays("")
+		if err != nil {
+			return err
+		}
+		days = picked
 	}
 	if days != "" {
 		if err := config.ValidateDays(days); err != nil {

@@ -94,8 +94,12 @@ func runEdit(id string, opts editOptions, cfg *config.Config, save func(*config.
 
 	if opts.daysChanged {
 		if opts.days == "__tui__" {
-			return fmt.Errorf("TUI not yet implemented")
-		}
+			picked, err := pickDays(r.Days)
+			if err != nil {
+				return err
+			}
+			r.Days = picked
+		} else
 		if opts.days == "" {
 			r.Days = ""
 		} else {
